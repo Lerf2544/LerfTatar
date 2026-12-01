@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<title>Pepsi Pals</title>
+<title>No Pepsi</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Mali:wght@500;700&family=Pacifico&display=swap" rel="stylesheet">
 <style>
@@ -39,7 +39,7 @@ li .d{flex:1}
 </head>
 <body>
 <main>
-<h1>Pepsi Pals 🥤</h1>
+<h1>No Pepsi 🥤</h1>
 <p class="sub" id="week"></p>
 <div id="cols"></div>
 </main>
@@ -56,15 +56,16 @@ const firebaseConfig = {
 };
 
 // 👇 Change the names shown on each side if you like
-const NAMES={her:'แฟนสาว',me:'แฟนหนุ่ม'};
+const NAMES={her:'น้องต้าร์',me:'พี่เลิฟ'};
 const ICONS={her:'🌸',me:'🎀'};
-  
+
 const LIMIT=2;
 let db,drinks=[],loaded=false,failed=false;
 const $=id=>document.getElementById(id);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
-const weekStart=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return iso(x)};
+const START='2026-11-28'; // 👈 start date: weeks run 7 days from here (28 Nov)
+const weekStart=d=>{const s=parse(START);const a=Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()),b=Date.UTC(s.getFullYear(),s.getMonth(),s.getDate());const k=Math.floor((a-b)/864e5/7);return iso(new Date(s.getFullYear(),s.getMonth(),s.getDate()+7*k))};
 const fmt=s=>parse(s).toLocaleDateString('th-TH',{weekday:'short',day:'numeric',month:'short',year:'2-digit'});
 const fmtShort=s=>parse(s).toLocaleDateString('th-TH',{day:'numeric',month:'short'});
 const todayS=()=>iso(new Date());
@@ -96,7 +97,7 @@ function column(who,ws,keep){
   card.appendChild(g);
   const m=el('p','msg',c>=LIMIT?'ใช้ครบแล้วนะคนเก่ง ไปดื่มน้ำเปล่ากัน 💧':'เหลืออีก '+(LIMIT-c)+' แก้ว ดื่มให้สนุกนะ ✨');
   card.appendChild(m);
-  const r=el('div','row'),inp=el('input');inp.type='date';inp.dataset.who=who;inp.value=keep||todayS();inp.max=todayS();
+  const r=el('div','row'),inp=el('input');inp.type='date';inp.dataset.who=who;inp.value=keep||todayS();inp.min=START;inp.max=todayS();
   const b=el('button',null,'ดื่มแล้ว 🥤');
   b.onclick=async()=>{
     const d=inp.value||todayS();
