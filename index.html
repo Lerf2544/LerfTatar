@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Pepsi Pals</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@500;700&family=Pacifico&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff0f6;--card:#ffffff;--ink:#5a2a45;--soft:#a2687f;--pink:#ff7eb6;--pink2:#ffc2dd;--blue:#6cb4ff;--line:#ffd6e8;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#2a1220;--card:#3a1b2e;--ink:#ffe3f0;--soft:#d79bb7;--line:#5a2c47}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Mali',system-ui,sans-serif;font-weight:500;
+background-image:radial-gradient(var(--pink2) 1.5px,transparent 1.5px);background-size:26px 26px}
+main{max-width:760px;margin:0 auto;padding:22px 12px 60px}
+h1{font-family:'Pacifico','Mali',cursive;font-weight:400;text-align:center;font-size:2.3rem;margin:6px 0 0;color:var(--pink);text-shadow:2px 2px 0 var(--pink2)}
+.sub{text-align:center;color:var(--soft);margin:4px 0 8px;font-size:.95rem}
+#cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.col{min-width:0}
+.card{background:var(--card);border:3px solid var(--line);border-radius:24px;padding:14px;margin-bottom:12px;box-shadow:0 6px 0 var(--line)}
+.who{font-weight:700;font-size:1.05rem;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;word-break:break-word}
+.badge{font-size:.8rem;background:var(--pink2);color:#7a2a52;border-radius:99px;padding:2px 12px;white-space:nowrap}
+.glasses{display:flex;gap:10px;justify-content:center;margin:12px 0}
+.glass{width:56px;height:70px;border-radius:18px;border:3px dashed var(--pink2);display:grid;place-items:center;font-size:1.9rem;transition:.2s}
+.glass.on{border:3px solid var(--blue);background:linear-gradient(#e6f3ff,#bfe0ff);animation:pop .4s}
+@keyframes pop{0%{transform:scale(.5) rotate(-10deg)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+.msg{text-align:center;color:var(--soft);min-height:1.4em;margin:0 0 10px;font-size:.85rem}
+.row{display:flex;flex-direction:column;gap:8px}
+input[type=date]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:9px;min-width:0}
+button{font:inherit;font-weight:700;border:0;border-radius:16px;padding:10px 12px;cursor:pointer;color:#fff;background:linear-gradient(135deg,#ff8fc3,#ff6aa8);box-shadow:0 4px 0 #e0508d}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #e0508d}
+button.x{background:none;box-shadow:none;color:var(--soft);padding:2px 6px}
+h2{font-weight:700;font-size:1rem;margin:4px 0 8px;color:var(--pink);text-align:center}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:6px;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:7px 10px;margin-bottom:8px;font-size:.88rem}
+li .d{flex:1}
+.empty{text-align:center;color:var(--soft);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Pepsi Pals 🥤</h1>
+<p class="sub" id="week"></p>
+<div id="cols"></div>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// 👇 Paste your Firebase web app config here (see README.md)
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  appId: "YOUR_APP_ID"
+};
+
+// 👇 Change the names shown on each side if you like
+const NAMES={her:'แฟนสาว',me:'แฟนหนุ่ม'};
+const ICONS={her:'🌸',me:'🎀'};
+
+const LIMIT=2;
+let db,drinks=[],loaded=false,failed=false;
+const $=id=>document.getElementById(id);
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const weekStart=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return iso(x)};
+const fmt=s=>parse(s).toLocaleDateString('th-TH',{weekday:'short',day:'numeric',month:'short',year:'2-digit'});
+const fmtShort=s=>parse(s).toLocaleDateString('th-TH',{day:'numeric',month:'short'});
+const todayS=()=>iso(new Date());
+const countFor=(who,ws)=>drinks.filter(x=>x.who===who&&weekStart(parse(x.date))===ws).length;
+const el=(t,c,txt)=>{const e=document.createElement(t);if(c)e.className=c;if(txt!=null)e.textContent=txt;return e};
+const msgCard=t=>{const c=$('cols');c.style.display='block';c.innerHTML='';c.appendChild(el('div','card empty',t))};
+
+function render(){
+  const ws=weekStart(new Date());
+  const end=parse(ws);end.setDate(end.getDate()+6);
+  $('week').textContent='สัปดาห์ '+fmtShort(ws)+' – '+fmtShort(iso(end))+' · คนละ '+LIMIT+' แก้ว 💕';
+  if(!db)return msgCard('ยังไม่ได้ตั้งค่า Firebase 🥲 ดูขั้นตอนในไฟล์ README.md');
+  if(failed)return msgCard('โหลดไม่สำเร็จ 🥲 ลองรีเฟรชอีกครั้ง');
+  if(!loaded)return msgCard('กำลังโหลดเครื่องดื่มซ่าส์ของเรา…');
+  const keep={};
+  document.querySelectorAll('#cols input[type=date]').forEach(i=>keep[i.dataset.who]=i.value);
+  const cols=$('cols');cols.innerHTML='';cols.style.display='grid';
+  cols.appendChild(column('her',ws,keep.her));
+  cols.appendChild(column('me',ws,keep.me));
+}
+
+function column(who,ws,keep){
+  const c=countFor(who,ws);
+  const col=el('div','col'),card=el('div','card'),w=el('div','who');
+  w.append(el('span',null,NAMES[who]+' '+ICONS[who]),el('span','badge',c+' / '+LIMIT+' สัปดาห์นี้'));
+  card.appendChild(w);
+  const g=el('div','glasses');
+  for(let i=0;i<LIMIT;i++)g.appendChild(el('div','glass'+(i<c?' on':''),i<c?'🥤':'🤍'));
+  card.appendChild(g);
+  const m=el('p','msg',c>=LIMIT?'ใช้ครบแล้วนะคนเก่ง ไปดื่มน้ำเปล่ากัน 💧':'เหลืออีก '+(LIMIT-c)+' แก้ว ดื่มให้สนุกนะ ✨');
+  card.appendChild(m);
+  const r=el('div','row'),inp=el('input');inp.type='date';inp.dataset.who=who;inp.value=keep||todayS();inp.max=todayS();
+  const b=el('button',null,'ดื่มแล้ว 🥤');
+  b.onclick=async()=>{
+    const d=inp.value||todayS();
+    if(countFor(who,weekStart(parse(d)))>=LIMIT){m.textContent='สัปดาห์นั้นครบแล้วนะ 🙈 เลือกวันอื่นไหม?';return}
+    const nid='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    b.disabled=true;
+    try{await setDoc(doc(db,'drinks',nid),{who,date:d,ts:Date.now()})}
+    catch(e){alert('บันทึกไม่สำเร็จ 🥲')}
+    b.disabled=false;
+  };
+  r.append(inp,b);card.appendChild(r);
+  col.appendChild(card);col.appendChild(el('h2',null,'บันทึกแก้ว 💌'));
+  const log=el('ul');
+  const list=drinks.filter(x=>x.who===who).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+  if(!list.length)log.appendChild(el('li','empty','ยังไม่มีแก้วเลย เก่งมาก ✨'));
+  list.forEach(x=>{
+    const li=el('li');li.appendChild(el('span','d','🥤 '+fmt(x.date)));
+    const d=el('button','x','✕');d.title='ลบ';
+    d.onclick=()=>deleteDoc(doc(db,'drinks',x.id)).catch(()=>alert('ลบไม่สำเร็จ 🥲'));
+    li.appendChild(d);log.appendChild(li);
+  });
+  col.appendChild(log);return col;
+}
+
+if(!firebaseConfig.apiKey.startsWith('YOUR_')){
+  db=getFirestore(initializeApp(firebaseConfig));
+  onSnapshot(collection(db,'drinks'),snap=>{
+    loaded=true;failed=false;
+    drinks=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>(x.who==='me'||x.who==='her')&&x.date);
+    render();
+  },()=>{failed=true;render()});
+}
+render();
+</script>
+</body>
+</html>
