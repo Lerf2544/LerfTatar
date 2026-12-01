@@ -24,6 +24,7 @@ h1{font-family:'Pacifico','Mali',cursive;font-weight:400;text-align:center;font-
 .glass{width:56px;height:70px;border-radius:18px;border:3px dashed var(--pink2);display:grid;place-items:center;font-size:1.9rem;transition:.2s}
 .glass.on{border:3px solid var(--blue);background:linear-gradient(#e6f3ff,#bfe0ff);animation:pop .4s}
 @keyframes pop{0%{transform:scale(.5) rotate(-10deg)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
+.glass.on.kfc{border-color:#ff9f43;background:linear-gradient(#fff1e0,#ffd9a8)}
 .msg{text-align:center;color:var(--soft);min-height:1.4em;margin:0 0 10px;font-size:.85rem}
 .row{display:flex;flex-direction:column;gap:8px}
 input[type=date]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:14px;padding:9px;min-width:0}
@@ -35,6 +36,8 @@ ul{list-style:none;margin:0;padding:0}
 li{display:flex;align-items:center;gap:6px;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:7px 10px;margin-bottom:8px;font-size:.88rem}
 li .d{flex:1}
 .empty{text-align:center;color:var(--soft);font-size:.9rem}
+.sec{display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:700;flex-wrap:wrap}
+hr{border:0;border-top:3px dashed var(--line);margin:16px 0 12px}
 </style>
 </head>
 <body>
@@ -60,7 +63,8 @@ const NAMES={her:'น้องต้าร์',me:'พี่เลิฟ'};
 const ICONS={her:'🌸',me:'🎀'};
 
 const LIMIT=2;
-let db,drinks=[],loaded=false,failed=false;
+const KFC_LIMIT=1; // KFC (พี่เลิฟ only): times per week, separate from Pepsi
+let db,kfc=[],drinks=[],loaded=false,failed=false;
 const $=id=>document.getElementById(id);
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -83,43 +87,78 @@ function render(){
   const keep={};
   document.querySelectorAll('#cols input[type=date]').forEach(i=>keep[i.dataset.who]=i.value);
   const cols=$('cols');cols.innerHTML='';cols.style.display='grid';
-  cols.appendChild(column('her',ws,keep.her));
-  cols.appendChild(column('me',ws,keep.me));
+  cols.appendChild(column('her',ws,keep));
+  cols.appendChild(column('me',ws,keep));
 }
 
-function column(who,ws,keep){
-  const c=countFor(who,ws);
-  const col=el('div','col'),card=el('div','card'),w=el('div','who');
-  w.append(el('span',null,NAMES[who]+' '+ICONS[who]),el('span','badge',c+' / '+LIMIT+' สัปดาห์นี้'));
-  card.appendChild(w);
+function head(label,txt){const h=el('div','sec');h.append(el('span',null,label),el('span','badge',txt));return h}
+
+function section(o){
+  // o: {label, icon, limit, count, left, full, input key, btnText, onAdd(date,msgEl)}
+  const box=el('div');
+  box.appendChild(head(o.label,o.count+' / '+o.limit+' สัปดาห์นี้'));
   const g=el('div','glasses');
-  for(let i=0;i<LIMIT;i++)g.appendChild(el('div','glass'+(i<c?' on':''),i<c?'🥤':'🤍'));
-  card.appendChild(g);
-  const m=el('p','msg',c>=LIMIT?'ใช้ครบแล้วนะคนเก่ง ไปดื่มน้ำเปล่ากัน 💧':'เหลืออีก '+(LIMIT-c)+' แก้ว ดื่มให้สนุกนะ ✨');
-  card.appendChild(m);
-  const r=el('div','row'),inp=el('input');inp.type='date';inp.dataset.who=who;inp.value=keep||todayS();inp.min=START;inp.max=todayS();
-  const b=el('button',null,'ดื่มแล้ว 🥤');
+  for(let i=0;i<o.limit;i++)g.appendChild(el('div',(i<o.count?'glass on '+o.cls:'glass'),i<o.count?o.icon:'🤍'));
+  box.appendChild(g);
+  const m=el('p','msg',o.count>=o.limit?o.fullMsg:o.leftMsg);
+  box.appendChild(m);
+  const r=el('div','row'),inp=el('input');inp.type='date';inp.dataset.who=o.key;inp.value=o.keep||todayS();inp.min=START;inp.max=todayS();
+  const b=el('button',null,o.btn);
   b.onclick=async()=>{
     const d=inp.value||todayS();
-    if(countFor(who,weekStart(parse(d)))>=LIMIT){m.textContent='สัปดาห์นั้นครบแล้วนะ 🙈 เลือกวันอื่นไหม?';return}
-    const nid='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    if(o.countOn(weekStart(parse(d)))>=o.limit){m.textContent=o.weekFullMsg;return}
+    const nid=o.prefix+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     b.disabled=true;
-    try{await setDoc(doc(db,'drinks',nid),{who,date:d,ts:Date.now()})}
+    try{await setDoc(doc(db,o.coll,nid),{who:o.who,date:d,ts:Date.now()})}
     catch(e){alert('บันทึกไม่สำเร็จ 🥲')}
     b.disabled=false;
   };
-  r.append(inp,b);card.appendChild(r);
-  col.appendChild(card);col.appendChild(el('h2',null,'บันทึกแก้ว 💌'));
-  const log=el('ul');
-  const list=drinks.filter(x=>x.who===who).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
-  if(!list.length)log.appendChild(el('li','empty','ยังไม่มีแก้วเลย เก่งมาก ✨'));
+  r.append(inp,b);box.appendChild(r);
+  return box;
+}
+
+function logUl(list,coll,icon,emptyText){
+  const ul=el('ul');
+  if(!list.length)ul.appendChild(el('li','empty',emptyText));
   list.forEach(x=>{
-    const li=el('li');li.appendChild(el('span','d','🥤 '+fmt(x.date)));
+    const li=el('li');li.appendChild(el('span','d',icon+' '+fmt(x.date)));
     const d=el('button','x','✕');d.title='ลบ';
-    d.onclick=()=>deleteDoc(doc(db,'drinks',x.id)).catch(()=>alert('ลบไม่สำเร็จ 🥲'));
-    li.appendChild(d);log.appendChild(li);
+    d.onclick=()=>deleteDoc(doc(db,coll,x.id)).catch(()=>alert('ลบไม่สำเร็จ 🥲'));
+    li.appendChild(d);ul.appendChild(li);
   });
-  col.appendChild(log);return col;
+  return ul;
+}
+const byDate=(a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts;
+
+function column(who,ws,keep){
+  const col=el('div','col'),card=el('div','card');
+  card.appendChild(el('div','who',NAMES[who]+' '+ICONS[who]));
+  card.appendChild(section({
+    label:'Pepsi 🥤',icon:'🥤',cls:'',limit:LIMIT,count:countFor(who,ws),key:who,keep:keep[who],who,coll:'drinks',prefix:'d',
+    countOn:wk=>countFor(who,wk),btn:'ดื่มแล้ว 🥤',
+    fullMsg:'ใช้ครบแล้วนะคนเก่ง ไปดื่มน้ำเปล่ากัน 💧',
+    leftMsg:'เหลืออีก '+(LIMIT-countFor(who,ws))+' แก้ว ดื่มให้สนุกนะ ✨',
+    weekFullMsg:'สัปดาห์นั้นครบแล้วนะ 🙈 เลือกวันอื่นไหม?'
+  }));
+  if(who==='me'){
+    card.appendChild(el('hr'));
+    const kc=kfc.filter(x=>weekStart(parse(x.date))===ws).length;
+    card.appendChild(section({
+      label:'KFC 🍗',icon:'🍗',cls:'kfc',limit:KFC_LIMIT,count:kc,key:'kfc',keep:keep.kfc,who:'me',coll:'kfc',prefix:'k',
+      countOn:wk=>kfc.filter(x=>weekStart(parse(x.date))===wk).length,btn:'กินแล้ว 🍗',
+      fullMsg:'โควตา KFC สัปดาห์นี้หมดแล้วนะ 🍗 รอสัปดาห์หน้านะ',
+      leftMsg:'ยังกิน KFC ได้อีก '+(KFC_LIMIT-kc)+' ครั้ง 🍗✨',
+      weekFullMsg:'สัปดาห์นั้นกิน KFC ครบแล้วนะ 🙈 เลือกวันอื่นไหม?'
+    }));
+  }
+  col.appendChild(card);
+  col.appendChild(el('h2',null,'บันทึกแก้ว 💌'));
+  col.appendChild(logUl(drinks.filter(x=>x.who===who).sort(byDate),'drinks','🥤','ยังไม่มีแก้วเลย เก่งมาก ✨'));
+  if(who==='me'){
+    col.appendChild(el('h2',null,'บันทึก KFC 🍗'));
+    col.appendChild(logUl([...kfc].sort(byDate),'kfc','🍗','ยังไม่มี KFC เลย เก่งมาก ✨'));
+  }
+  return col;
 }
 
 if(!firebaseConfig.apiKey.startsWith('YOUR_')){
@@ -129,6 +168,10 @@ if(!firebaseConfig.apiKey.startsWith('YOUR_')){
     drinks=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>(x.who==='me'||x.who==='her')&&x.date);
     render();
   },()=>{failed=true;render()});
+  onSnapshot(collection(db,'kfc'),snap=>{
+    kfc=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.date);
+    render();
+  },()=>{});
 }
 render();
 </script>
